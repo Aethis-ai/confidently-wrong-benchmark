@@ -1,6 +1,6 @@
 # English Language Requirement — British Nationality Act 1981
 
-> **Source:** British Nationality Act 1981, Schedule 1, Paragraph 1(1)(c); Form AN Guidance (September 2025)
+> **Source:** British Nationality Act 1981, Schedule 1, Paragraph 1(1)(c)
 >
 > **Purpose:** This document defines the "knowledge of language" requirement for naturalisation
 > as a British citizen. This is a separate, independent requirement from the Life in the UK test.

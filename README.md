@@ -4,7 +4,7 @@ Frontier LLMs collapse on nested conditional rules of the form "A is required UN
 
 This repository contains the benchmark dataset, the v3.8 adversarial extension, the LegalBench external-validation harness, full per-call replication artefacts, and the accompanying paper.
 
-## Headline Results (paper v3.13.0, July 2026)
+## Headline Results (paper v3.13.1, July 2026)
 
 All numbers from the paper ([Simpson, Kozak, Doake, v3.13, 2026](paper/Simpson_Exception_Chain_Collapse_2026.md)). Three independent evidence sources.
 
@@ -63,7 +63,7 @@ See [`legalbench/`](legalbench/) for the full harness, all per-task results, the
 | Domain | Scenarios | Fields | Exception Depth | Source |
 |--------|:---------:|:------:|:---------------:|--------|
 | Life in the UK | 56 | 4 | 1 | Real (BNA 1981) |
-| English Language | 43 | 12 | 2 | Real (Form AN) |
+| English Language | 43 | 12 | 2 | Real (BNA 1981) |
 | Spacecraft Crew Certification | 68 | 11 | 3 | Synthetic |
 | Construction All Risks | 58 | 14 | 5 | Synthetic (DE3/DE5) |
 
@@ -110,7 +110,7 @@ legalbench/                      # External validation on LegalBench (§6.10, v3
 ## Paper
 
 **Confidently Wrong: Exception Chain Collapse in Frontier LLM Rule Evaluation**
-Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.0, working paper).
+Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.1, working paper).
 
 - Source: [`paper/Simpson_Exception_Chain_Collapse_2026.md`](paper/Simpson_Exception_Chain_Collapse_2026.md)
 - PDF: [`paper/Simpson_Exception_Chain_Collapse_2026.pdf`](paper/Simpson_Exception_Chain_Collapse_2026.pdf)
@@ -123,7 +123,7 @@ Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.0, working paper).
   title={Confidently Wrong: Exception Chain Collapse in Frontier LLM Rule Evaluation},
   author={Simpson, Paul and Kozak, John and Doake, Lisa},
   year={2026},
-  note={Working paper v3.13.0},
+  note={Working paper v3.13.1},
   howpublished={\url{https://github.com/Aethis-ai/confidently-wrong-benchmark}}
 }
 ```

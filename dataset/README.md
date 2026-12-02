@@ -18,7 +18,7 @@
 | Domain | Scenarios | Fields | Exception Depth | Source | Difficulty |
 |--------|:---------:|:------:|:---------------:|--------|:----------:|
 | Life in the UK | 56 | 4 | 1 | Real (BNA 1981) | Low |
-| English Language | 43 | 12 | 2 | Real (Form AN) | Medium |
+| English Language | 43 | 12 | 2 | Real (BNA 1981) | Medium |
 | Spacecraft Crew Certification | 68 | 11 | 3 | Synthetic | High |
 | Construction All Risks | 58 | 14 | 5 | Synthetic (DE3/DE5) | High |
 

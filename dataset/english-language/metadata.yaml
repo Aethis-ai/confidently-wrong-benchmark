@@ -3,7 +3,7 @@ section_id: english_language
 scenarios: 43
 fields: 12
 source_authenticity: real
-source_reference: "British Nationality Act 1981, Schedule 1 + Form AN guidance"
+source_reference: "British Nationality Act 1981, Schedule 1, Para 1(1)(c)"
 difficulty: medium
 exception_chain_depth: 2
 patterns:

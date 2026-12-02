@@ -1,6 +1,6 @@
 # Life in the UK Requirement — British Nationality Act 1981
 
-> **Source:** British Nationality Act 1981, Schedule 1, Paragraph 1(1)(c); Form AN Guidance (September 2025)
+> **Source:** British Nationality Act 1981, Schedule 1, Paragraph 1(1)(c)
 >
 > **Purpose:** This document defines the "knowledge of life in the United Kingdom" requirement
 > for naturalisation as a British citizen. It is a standalone requirement, separate from

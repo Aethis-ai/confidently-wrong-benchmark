@@ -4,7 +4,7 @@ Frontier LLMs collapse on nested conditional rules of the form "A is required UN
 
 This repository contains the benchmark dataset, the v3.8 adversarial extension, the LegalBench external-validation harness, full per-call replication artefacts, and the accompanying paper.
 
-## Headline Results (paper v3.13.1, July 2026)
+## Headline Results (paper v3.13.2, July 2026)
 
 All numbers from the paper ([Simpson, Kozak, Doake, v3.13, 2026](paper/Simpson_Exception_Chain_Collapse_2026.md)). Three independent evidence sources.
 
@@ -110,7 +110,7 @@ legalbench/                      # External validation on LegalBench (§6.10, v3
 ## Paper
 
 **Confidently Wrong: Exception Chain Collapse in Frontier LLM Rule Evaluation**
-Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.1, working paper).
+Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.2, working paper).
 
 - Source: [`paper/Simpson_Exception_Chain_Collapse_2026.md`](paper/Simpson_Exception_Chain_Collapse_2026.md)
 - LegalBench external-validation harness (§6.10): [`legalbench/`](legalbench/)
@@ -122,7 +122,7 @@ Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.1, working paper).
   title={Confidently Wrong: Exception Chain Collapse in Frontier LLM Rule Evaluation},
   author={Simpson, Paul and Kozak, John and Doake, Lisa},
   year={2026},
-  note={Working paper v3.13.1},
+  note={Working paper v3.13.2},
   howpublished={\url{https://github.com/Aethis-ai/confidently-wrong-benchmark}}
 }
 ```

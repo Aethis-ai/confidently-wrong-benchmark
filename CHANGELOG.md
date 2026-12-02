@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.13.2
+
+- Paper wording only.
+
 ## 3.13.1
 
 - Neutral dataset labels and source citations in the README, dataset metadata and

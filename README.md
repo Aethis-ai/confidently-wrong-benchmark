@@ -113,7 +113,6 @@ legalbench/                      # External validation on LegalBench (§6.10, v3
 Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.1, working paper).
 
 - Source: [`paper/Simpson_Exception_Chain_Collapse_2026.md`](paper/Simpson_Exception_Chain_Collapse_2026.md)
-- PDF: [`paper/Simpson_Exception_Chain_Collapse_2026.pdf`](paper/Simpson_Exception_Chain_Collapse_2026.pdf)
 - LegalBench external-validation harness (§6.10): [`legalbench/`](legalbench/)
 
 ## Citation

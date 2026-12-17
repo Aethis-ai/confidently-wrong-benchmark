@@ -112,6 +112,7 @@ legalbench/                      # External validation on LegalBench (§6.10, v3
 **Confidently Wrong: Exception Chain Collapse in Frontier LLM Rule Evaluation**
 Paul Simpson, John Kozak, Lisa Doake. July 2026 (v3.13.2, working paper).
 
+- [Download the paper (PDF)](paper/Simpson_Exception_Chain_Collapse_2026.pdf)
 - Source: [`paper/Simpson_Exception_Chain_Collapse_2026.md`](paper/Simpson_Exception_Chain_Collapse_2026.md)
 - LegalBench external-validation harness (§6.10): [`legalbench/`](legalbench/)
 

@@ -2,7 +2,7 @@
 
 ## 3.13.2
 
-- Paper wording only.
+- Restored the PDF from the revised text and references. The paper uses the same name for the Eligibility Module throughout. Benchmark results are unchanged.
 
 ## 3.13.1
 

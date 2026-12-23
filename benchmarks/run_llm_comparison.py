@@ -42,8 +42,10 @@ from rich.console import Console
 from rich.table import Table
 
 from run_engine_tests import (
+    EXIT_RATE_LIMITED,
     Pacer,
     RateLimited,
+    fetch_catalogue,
     load_canonical_bundle_id,
     print_rate_limited,
     request_cost,
@@ -97,15 +99,8 @@ def load_source(example_dir: Path) -> str:
 
 async def discover_bundle(api_url: str, project_name: str, api_key: Optional[str] = None) -> str:
     """Find the public ruleset for a project. Returns "" if the catalogue has none."""
-    headers = {"X-API-Key": api_key} if api_key else {}
     async with aiohttp.ClientSession() as session:
-        async with session.get(
-            f"{api_url}/api/v1/public/rulesets",
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=15),
-        ) as resp:
-            resp.raise_for_status()
-            rulesets = await resp.json()
+        rulesets = await fetch_catalogue(session, api_url, api_key)
     normalized = project_name.replace("-", "_").lower()
     for ruleset in rulesets:
         section = ruleset["section_id"].replace("-", "_").lower()
@@ -209,8 +204,21 @@ async def ask_engine_all(api_url: str, ruleset_id: str, tests: list, api_key: Op
                 break
             answers.append(result.get("decision") or f"error ({result['error'][:40]})")
     if stopped:
-        print_rate_limited(RateLimited(stopped[0]))
+        print_rate_limited(RateLimited(stopped[0], has_key=bool(api_key)))
     return answers + ["not run"] * (len(tests) - len(answers))
+
+
+def _has_answer(answer: str) -> bool:
+    return answer not in ("not run", "no bundle") and not answer.startswith("error")
+
+
+def engine_summary(correct: int, answered: int, total: int) -> tuple[str, str]:
+    """The engine's Correct and Accuracy cells. Never a percentage: it is not a model score."""
+    if answered < total:
+        return f"{correct} of {answered} answered", f"[yellow]incomplete: {answered} of {total} answered[/yellow]"
+    if correct < total:
+        return f"{correct}/{total}", f"[bold red]disagrees with {total - correct} fixtures[/bold red]"
+    return f"{correct}/{total}", "agrees with the fixtures by construction; not a measured accuracy"
 
 
 def _check_keys(models: list[str]) -> Optional[str]:
@@ -392,7 +400,7 @@ async def async_main():
     scores = {m: 0 for m in args.models}
     consistent = {m: 0 for m in args.models}
     engine_correct = 0
-    engine_total = sum(answer not in ("not run", "no bundle") for answer in engine_results)
+    engine_answered = sum(_has_answer(answer) for answer in engine_results)
 
     for j, test in enumerate(tests):
         name = test["name"]
@@ -419,7 +427,7 @@ async def async_main():
         engine_answer = engine_results[j]
         engine_ok = engine_answer == expected
         engine_correct += int(engine_ok)
-        row.append(_style_answer(engine_answer, engine_ok))
+        row.append(_style_answer(engine_answer, engine_ok) if _has_answer(engine_answer) else f"[yellow]{engine_answer}[/yellow]")
 
         table.add_row(*row)
 
@@ -446,9 +454,8 @@ async def async_main():
         summary.add_row(*row)
 
     engine_row = [
-        "[bold]Aethis Engine[/bold]",
-        f"[bold]{engine_correct}/{engine_total}[/bold]",
-        f"[bold green]{100 * engine_correct / engine_total:.0f}%[/bold green]" if engine_total else "not run",
+        "Aethis Engine",
+        *(engine_summary(engine_correct, engine_answered, total) if bundle_id else ("not run", "no public ruleset")),
     ]
     if n_runs > 1:
         engine_row.append("asked once")
@@ -466,6 +473,10 @@ async def async_main():
             console.print()
             console.print(f"  [dim]The engine gives the same answer every time -- deterministic by design.[/dim]")
             console.print()
+
+    if bundle_id and engine_answered < total:
+        console.print(f"  [bold yellow]Incomplete:[/bold yellow] the engine answered {engine_answered} of {total} scenarios, so do not compare its row with the models.")
+        sys.exit(EXIT_RATE_LIMITED if "not run" in engine_results else 1)
 
 
 def main():

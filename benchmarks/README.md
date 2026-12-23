@@ -39,7 +39,7 @@ Options:
 
 Without a key, `api.aethis.ai` allows each IP address 20 units a minute, 300 an hour and 2,000 a day. A plain decision costs 1 unit. A trace, an explanation and a cache bypass cost 5 more each. Refused requests count too.
 
-- A keyless run is paced to stay under 20 units a minute, so the two domains above take about 4 minutes each. `--concurrency` does not make it faster.
+- A keyless run sends one request at a time, paced to stay under 20 units a minute, so the two domains above take about 4 minutes each. `--concurrency` does not make it faster.
 - A keyless run that needs more than 300 units is refused before anything is sent. That rules out `--rich` without a key.
 - At the first `HTTP 429` the run stops, prints how many scenarios passed, failed and were not run, repeats the API's message on how long to wait, and exits with code 3. It does not retry.
 
@@ -49,7 +49,7 @@ Set `AETHIS_API_KEY` to use your own allowance with no pacing (any non-anonymous
 
 ## LLM comparison
 
-Compares frontier LLM answers against the deterministic engine on the same test cases. Requires `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY`. The engine column costs one unit per scenario under the same [anonymous limits](#anonymous-limits), and any scenario refused is shown as "not run" rather than as a wrong answer.
+Compares frontier LLM answers against the deterministic engine on the same test cases. Requires `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY`. The engine column costs one unit per scenario under the same [anonymous limits](#anonymous-limits), and any scenario refused is shown as "not run" rather than as a wrong answer. If the engine did not answer every scenario, its row says "incomplete" and the command exits with a non-zero code. A complete engine row says "by construction" instead of a percentage, because it is not a measured accuracy.
 
 ```bash
 # Single run, default models

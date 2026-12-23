@@ -29,6 +29,7 @@ import asyncio
 import os
 import sys
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -40,6 +41,7 @@ from rich.table import Table
 console = Console()
 DEFAULT_API_URL = "https://api.aethis.ai"
 DEFAULT_CONCURRENCY = 5
+CATALOGUE_TIMEOUT = 15
 
 ANONYMOUS_UNITS_PER_MINUTE = 20
 ANONYMOUS_UNITS_PER_HOUR = 300
@@ -49,6 +51,10 @@ EXIT_RATE_LIMITED = 3
 
 class RateLimited(Exception):
     """The API refused a request with HTTP 429, or the run could not fit the limit."""
+
+    def __init__(self, message: str, *, has_key: bool = False):
+        super().__init__(message)
+        self.has_key = has_key
 
 
 def request_cost(*, rich: bool = False, no_cache: bool = False) -> int:
@@ -75,22 +81,33 @@ def check_hourly_budget(api_url: str, api_key: str | None, *, cases: int, cost: 
 
 
 class Pacer:
-    """Spaces out request starts, across however many tasks share it."""
+    """Sends requests one at a time, each at least `interval` after the last finished.
+
+    Spacing start times is not enough: requests held up behind a slow connection
+    would all reach the API together. An interval of 0 means no pacing.
+    """
 
     def __init__(self, interval: float, *, clock=time.monotonic, sleep=asyncio.sleep):
         self._interval = interval
         self._clock = clock
         self._sleep = sleep
-        self._next = 0.0
+        self._ready = float("-inf")
+        self._lock = asyncio.Lock()
 
-    async def wait(self) -> None:
+    @asynccontextmanager
+    async def turn(self, stopped: list[str]):
+        """Hold the slot for one request. Does not wait once the run has stopped."""
         if not self._interval:
+            yield
             return
-        now = self._clock()
-        start = max(now, self._next)
-        self._next = start + self._interval
-        if start > now:
-            await self._sleep(start - now)
+        async with self._lock:
+            delay = self._ready - self._clock()
+            if delay > 0 and not stopped:
+                await self._sleep(delay)
+            try:
+                yield
+            finally:
+                self._ready = self._clock() + self._interval
 
 
 async def rate_limit_message(resp: aiohttp.ClientResponse) -> str:
@@ -99,6 +116,8 @@ async def rate_limit_message(resp: aiohttp.ClientResponse) -> str:
         detail = (await resp.json()).get("detail")
     except (aiohttp.ContentTypeError, ValueError, AttributeError):
         detail = None
+    if isinstance(detail, dict):
+        detail = detail.get("message")
     if isinstance(detail, str):
         return detail
     wait = resp.headers.get("Retry-After")
@@ -107,7 +126,10 @@ async def rate_limit_message(resp: aiohttp.ClientResponse) -> str:
 
 def print_rate_limited(error: RateLimited) -> None:
     console.print(f"  [bold red]Stopped: rate limited.[/bold red] {error}")
-    console.print("  Set AETHIS_API_KEY to use your own allowance. Without one, wait before running again: refused requests count too.")
+    if error.has_key:
+        console.print("  This is the limit on your API key. Wait before running again.")
+    else:
+        console.print("  Set AETHIS_API_KEY to use your own allowance. Without one, wait before running again: refused requests count too.")
     console.print()
 
 
@@ -152,12 +174,27 @@ def load_canonical_bundle_id(example_dir: Path) -> str | None:
     return meta.get("bundle_id")
 
 
+async def fetch_catalogue(session: aiohttp.ClientSession, api_url: str, api_key: str | None = None) -> list:
+    """List the public rulesets, or exit with a clear message if the API does not answer."""
+    headers = {"X-API-Key": api_key} if api_key else {}
+    timeout = aiohttp.ClientTimeout(total=CATALOGUE_TIMEOUT)
+    try:
+        async with session.get(f"{api_url}/api/v1/public/rulesets", headers=headers, timeout=timeout) as resp:
+            if resp.status == 200:
+                return await resp.json()
+            reason = f"HTTP {resp.status}"
+    except asyncio.TimeoutError:
+        reason = f"no answer within {CATALOGUE_TIMEOUT} seconds"
+    except aiohttp.ClientError as error:
+        reason = str(error)
+    console.print(f"[red]ERROR:[/red] Could not read the ruleset catalogue at {api_url}: {reason}. No scenarios were run.")
+    console.print("  Try again, or pass --bundle-id to skip this step.")
+    sys.exit(1)
+
+
 async def discover_bundle(session: aiohttp.ClientSession, api_url: str, project_name: str, api_key: str | None = None) -> str:
     """Find the bundle_id for a project by matching section_id."""
-    headers = {"X-API-Key": api_key} if api_key else {}
-    async with session.get(f"{api_url}/api/v1/public/rulesets", headers=headers, timeout=aiohttp.ClientTimeout(total=15)) as resp:
-        resp.raise_for_status()
-        bundles = await resp.json()
+    bundles = await fetch_catalogue(session, api_url, api_key)
 
     if not bundles:
         console.print("[red]ERROR:[/red] No public bundles found")
@@ -199,6 +236,7 @@ async def run_test(
     Any test that has not started by then returns `{"not_run": True}`.
     """
     stopped = [] if stopped is None else stopped
+    pacer = pacer or Pacer(0)
     payload = {"ruleset_id": bundle_id, "field_values": test["inputs"]}
     if rich:
         payload.update(include_explanation=True, include_trace=True, include_timing=True)
@@ -209,29 +247,28 @@ async def run_test(
     async def _do_request():
         last_error = None
         for attempt in range(5):
-            if pacer:
-                await pacer.wait()
-            if stopped:
-                return {"not_run": True, "passed": False}
             try:
-                async with session.post(
-                    f"{api_url}/api/v1/public/decide",
-                    json=payload,
-                    headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=30),
-                ) as resp:
-                    if resp.status == 429:
-                        stopped.append(await rate_limit_message(resp))
+                async with pacer.turn(stopped):
+                    if stopped:
                         return {"not_run": True, "passed": False}
-                    if 400 <= resp.status < 500:
-                        return {"error": f"HTTP {resp.status}: {(await resp.text())[:200]}", "passed": False}
-                    resp.raise_for_status()
-                    result = await resp.json()
-                    actual = result["decision"]
-                    expected = test["expect"]["outcome"]
-                    result["passed"] = actual == expected
-                    result["expected"] = expected
-                    return result
+                    async with session.post(
+                        f"{api_url}/api/v1/public/decide",
+                        json=payload,
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=30),
+                    ) as resp:
+                        if resp.status == 429:
+                            stopped.append(await rate_limit_message(resp))
+                            return {"not_run": True, "passed": False}
+                        if 400 <= resp.status < 500:
+                            return {"error": f"HTTP {resp.status}: {(await resp.text())[:200]}", "passed": False}
+                        resp.raise_for_status()
+                        result = await resp.json()
+                        actual = result["decision"]
+                        expected = test["expect"]["outcome"]
+                        result["passed"] = actual == expected
+                        result["expected"] = expected
+                        return result
             except Exception as e:
                 last_error = e
                 await asyncio.sleep(min(2 ** attempt, 30))
@@ -420,7 +457,7 @@ async def run_domain(
         header.add_row("API", f"[dim]{api_url}[/dim]")
         header.add_row("Tests", str(len(tests)))
         header.add_row("Bundle", f"[dim]{bundle_id}[/dim]")
-        mode = "sequential" if sequential else f"parallel ({concurrency} concurrent)"
+        mode = "sequential" if sequential or interval else f"parallel ({concurrency} concurrent)"
         header.add_row("Mode", f"[dim]{mode}[/dim]")
         if interval:
             minutes = max(1, round(interval * len(tests) / 60))
@@ -496,7 +533,7 @@ async def run_domain(
     console.print(f"  [dim]{'---' * 20}[/dim]")
     if stopped:
         console.print(f"  [bold]{passed} passed, {failed} failed, {len(tests) - total} not run[/bold]")
-        raise RateLimited(stopped[0])
+        raise RateLimited(stopped[0], has_key=bool(api_key))
     if failed == 0:
         console.print(f"  [bold green]All {total} tests passed.[/bold green]")
     else:

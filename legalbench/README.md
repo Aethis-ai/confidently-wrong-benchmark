@@ -8,11 +8,12 @@ This subdirectory contains every per-task project, source rule,
 guidance file, runner, test result, and the statistical-analysis
 pipeline used to produce the headline LegalBench result in §6.10:
 
-> Across 9 LegalBench tasks (949 held-out cases), the Aethis
-> Eligibility Module is significantly more accurate than each of
-> three frontier LLMs by exact two-sided combined paired-binomial
-> McNemar's test — *p* < 0.001 vs Claude Sonnet 4.6, *p* = 0.003 vs
-> Claude Opus 4.7, *p* < 0.001 vs GPT-5.4.
+> A pipeline using Claude Sonnet 4.6 to extract facts and Aethis to
+> apply the rules scored 94.8% on 949 held-out LegalBench cases,
+> significantly better than three frontier models alone. Exact
+> two-sided combined paired-binomial McNemar's test across 9 tasks:
+> *p* < 0.001 against Claude Sonnet 4.6, *p* = 0.003 against Claude
+> Opus 4.7, *p* < 0.001 against GPT-5.4.
 
 See [`docs/statistical-summary.md`](docs/statistical-summary.md) for
 the full per-task table.

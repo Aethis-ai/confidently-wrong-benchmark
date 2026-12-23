@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `run_engine_tests.py` now costs one unit per scenario instead of 11, so the two quick-start commands cost 142 units instead of 1,562. Traces, explanations and timing moved behind `--rich`.
+- Both scripts pace keyless runs under the anonymous limit of 20 units a minute, and stop at the first HTTP 429 instead of retrying. `run_engine_tests.py` reports what was not run and exits with code 3.
+- `run_llm_comparison.py`: the engine column works again. It was calling a retired endpoint and sending a retired field name.
+- The READMEs state the anonymous limits, and say that the LegalBench result is for a pipeline using Claude Sonnet 4.6 to extract facts.
+- Removed `results/performance.md`: its speed and cost figures were not supported by a published measurement.
+- Install instructions use uv only.
+- No scenarios, expected values, benchmark numbers or paper text changed.
+
 ## 3.13.2
 
 - Restored the PDF from the revised text and references. The paper uses the same name for the Eligibility Module throughout. Benchmark results are unchanged.

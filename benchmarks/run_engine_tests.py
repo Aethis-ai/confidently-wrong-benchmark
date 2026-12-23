@@ -7,7 +7,10 @@
 Run benchmark tests against the Aethis public API.
 
 Tests the deterministic eligibility engine against golden test cases.
-No API key needed — the public bundles endpoint is unauthenticated.
+Each scenario costs one unit. Without an API key the public API allows 20 units a
+minute, 300 an hour and 2,000 a day per IP address, so a keyless run is paced to
+stay under 20 a minute: about four minutes for a 74-scenario domain. Set
+AETHIS_API_KEY to run without pacing. The run stops at the first HTTP 429.
 
 The project name is inferred from the dataset directory name:
     dataset/spacecraft-crew-certification/ -> project "spacecraft-crew-certification"
@@ -15,20 +18,19 @@ The project name is inferred from the dataset directory name:
 Usage:
     uv run run_engine_tests.py ../dataset/spacecraft-crew-certification/
     uv run run_engine_tests.py ../dataset/construction-all-risks/ --url http://localhost:8080
-    uv run run_engine_tests.py ../dataset/ --all              # Run all domains
+    uv run run_engine_tests.py ../dataset/construction-all-risks/ --rich   # traces; 11 units each
+    uv run run_engine_tests.py ../dataset/ --all              # needs access to every domain's ruleset
     uv run run_engine_tests.py ../dataset/construction-all-risks/ --concurrency 5
     uv run run_engine_tests.py ../dataset/construction-all-risks/ --sequential
-
-Without uv:
-    pip install pyyaml aiohttp rich
-    python run_engine_tests.py ../dataset/spacecraft-crew-certification/
 """
 
 import argparse
 import asyncio
 import os
 import sys
+import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import aiohttp
 import yaml
@@ -38,6 +40,76 @@ from rich.table import Table
 console = Console()
 DEFAULT_API_URL = "https://api.aethis.ai"
 DEFAULT_CONCURRENCY = 5
+
+ANONYMOUS_UNITS_PER_MINUTE = 20
+ANONYMOUS_UNITS_PER_HOUR = 300
+ANONYMOUS_LIMITS = "Without a key the API allows 20 units a minute, 300 an hour and 2,000 a day per IP address."
+EXIT_RATE_LIMITED = 3
+
+
+class RateLimited(Exception):
+    """The API refused a request with HTTP 429, or the run could not fit the limit."""
+
+
+def request_cost(*, rich: bool = False, no_cache: bool = False) -> int:
+    """Units one decision costs: 1, plus 5 each for trace, explanation and cache bypass."""
+    return 1 + (10 if rich else 0) + (5 if no_cache else 0)
+
+
+def is_anonymous(api_url: str, api_key: str | None) -> bool:
+    return not api_key and urlparse(api_url).hostname == urlparse(DEFAULT_API_URL).hostname
+
+
+def request_interval(api_url: str, api_key: str | None, cost: int) -> float:
+    """Seconds between requests that keep a keyless run just under the minute limit."""
+    if not is_anonymous(api_url, api_key):
+        return 0
+    return 64 * cost / ANONYMOUS_UNITS_PER_MINUTE
+
+
+def check_hourly_budget(api_url: str, api_key: str | None, *, cases: int, cost: int) -> None:
+    """Refuse a keyless run that cannot finish, before it spends anything."""
+    units = cases * cost
+    if is_anonymous(api_url, api_key) and units > ANONYMOUS_UNITS_PER_HOUR:
+        raise RateLimited(f"This run needs {units} units ({cases} scenarios at {cost} each), so nothing was sent. {ANONYMOUS_LIMITS}")
+
+
+class Pacer:
+    """Spaces out request starts, across however many tasks share it."""
+
+    def __init__(self, interval: float, *, clock=time.monotonic, sleep=asyncio.sleep):
+        self._interval = interval
+        self._clock = clock
+        self._sleep = sleep
+        self._next = 0.0
+
+    async def wait(self) -> None:
+        if not self._interval:
+            return
+        now = self._clock()
+        start = max(now, self._next)
+        self._next = start + self._interval
+        if start > now:
+            await self._sleep(start - now)
+
+
+async def rate_limit_message(resp: aiohttp.ClientResponse) -> str:
+    """What the API said about the refusal, including how long to wait."""
+    try:
+        detail = (await resp.json()).get("detail")
+    except (aiohttp.ContentTypeError, ValueError, AttributeError):
+        detail = None
+    if isinstance(detail, str):
+        return detail
+    wait = resp.headers.get("Retry-After")
+    return "Rate limit exceeded." + (f" Retry in {wait}s." if wait else "")
+
+
+def print_rate_limited(error: RateLimited) -> None:
+    console.print(f"  [bold red]Stopped: rate limited.[/bold red] {error}")
+    console.print("  Set AETHIS_API_KEY to use your own allowance. Without one, wait before running again: refused requests count too.")
+    console.print()
+
 
 _DECISION_STYLE = {
     "eligible": "bold green",
@@ -104,7 +176,7 @@ async def discover_bundle(session: aiohttp.ClientSession, api_url: str, project_
 
     console.print(f"[red]ERROR:[/red] No bundle found matching project [bold]{project_name}[/bold]")
     for b in bundles:
-        console.print(f"  [dim]-[/dim] {b['section_id']} [dim]({b['bundle_id']})[/dim]")
+        console.print(f"  [dim]-[/dim] {b['section_id']} [dim]({b['ruleset_id']})[/dim]")
     sys.exit(1)
 
 
@@ -115,23 +187,32 @@ async def run_test(
     test: dict,
     *,
     no_cache: bool = False,
+    rich: bool = False,
     semaphore: asyncio.Semaphore | None = None,
+    pacer: Pacer | None = None,
+    stopped: list[str] | None = None,
     api_key: str | None = None,
 ) -> dict:
-    """Run a single test. Returns the full API response plus pass/fail."""
-    payload = {
-        "ruleset_id": bundle_id,
-        "field_values": test["inputs"],
-        "include_explanation": True,
-        "include_trace": True,
-        "include_timing": True,
-        "no_cache": no_cache,
-    }
+    """Run a single test. Returns the full API response plus pass/fail.
+
+    The first HTTP 429 is recorded in `stopped`, a list shared by the whole run.
+    Any test that has not started by then returns `{"not_run": True}`.
+    """
+    stopped = [] if stopped is None else stopped
+    payload = {"ruleset_id": bundle_id, "field_values": test["inputs"]}
+    if rich:
+        payload.update(include_explanation=True, include_trace=True, include_timing=True)
+    if no_cache:
+        payload["no_cache"] = True
     headers = {"X-API-Key": api_key} if api_key else {}
 
     async def _do_request():
         last_error = None
         for attempt in range(5):
+            if pacer:
+                await pacer.wait()
+            if stopped:
+                return {"not_run": True, "passed": False}
             try:
                 async with session.post(
                     f"{api_url}/api/v1/public/decide",
@@ -140,8 +221,10 @@ async def run_test(
                     timeout=aiohttp.ClientTimeout(total=30),
                 ) as resp:
                     if resp.status == 429:
-                        await asyncio.sleep(min(2 ** attempt, 30))
-                        continue
+                        stopped.append(await rate_limit_message(resp))
+                        return {"not_run": True, "passed": False}
+                    if 400 <= resp.status < 500:
+                        return {"error": f"HTTP {resp.status}: {(await resp.text())[:200]}", "passed": False}
                     resp.raise_for_status()
                     result = await resp.json()
                     actual = result["decision"]
@@ -152,7 +235,7 @@ async def run_test(
             except Exception as e:
                 last_error = e
                 await asyncio.sleep(min(2 ** attempt, 30))
-        return {"error": str(last_error or "429 after retries"), "passed": False}
+        return {"error": str(last_error), "passed": False}
 
     if semaphore:
         async with semaphore:
@@ -305,13 +388,22 @@ async def run_domain(
     bundle_id: str | None = None,
     quiet: bool = False,
     no_cache: bool = False,
+    rich: bool = False,
     concurrency: int = DEFAULT_CONCURRENCY,
     sequential: bool = False,
     api_key: str | None = None,
 ) -> tuple[int, int]:
-    """Run all tests for a single domain. Returns (passed, failed)."""
+    """Run all tests for a single domain. Returns (passed, failed).
+
+    Raises RateLimited, after printing what did run, if the API returns HTTP 429.
+    """
     project = project_name or infer_project_name(example_dir)
     tests = load_tests(example_dir)
+    cost = request_cost(rich=rich, no_cache=no_cache)
+    check_hourly_budget(api_url, api_key, cases=len(tests), cost=cost)
+    interval = request_interval(api_url, api_key, cost)
+    pacer = Pacer(interval)
+    stopped: list[str] = []
 
     async with aiohttp.ClientSession() as session:
         if not bundle_id:
@@ -330,6 +422,9 @@ async def run_domain(
         header.add_row("Bundle", f"[dim]{bundle_id}[/dim]")
         mode = "sequential" if sequential else f"parallel ({concurrency} concurrent)"
         header.add_row("Mode", f"[dim]{mode}[/dim]")
+        if interval:
+            minutes = max(1, round(interval * len(tests) / 60))
+            header.add_row("Pace", f"no API key: one request every {interval:.1f}s, about {minutes} min in total")
         console.print(header)
         console.print()
 
@@ -340,7 +435,12 @@ async def run_domain(
             all_results = []
             for test in tests:
                 name = test["name"]
-                result = await run_test(session, api_url, bundle_id, test, no_cache=no_cache, api_key=api_key)
+                result = await run_test(
+                    session, api_url, bundle_id, test,
+                    no_cache=no_cache, rich=rich, pacer=pacer, stopped=stopped, api_key=api_key,
+                )
+                if result.get("not_run"):
+                    break
                 all_results.append(result)
 
                 if result.get("passed"):
@@ -359,7 +459,10 @@ async def run_domain(
             # Parallel: fire all requests bounded by semaphore
             semaphore = asyncio.Semaphore(concurrency)
             tasks = [
-                run_test(session, api_url, bundle_id, test, no_cache=no_cache, semaphore=semaphore, api_key=api_key)
+                run_test(
+                    session, api_url, bundle_id, test,
+                    no_cache=no_cache, rich=rich, semaphore=semaphore, pacer=pacer, stopped=stopped, api_key=api_key,
+                )
                 for test in tests
             ]
             all_results = await asyncio.gather(*tasks)
@@ -368,6 +471,8 @@ async def run_domain(
             passed = 0
             failed = 0
             for test, result in zip(tests, all_results):
+                if result.get("not_run"):
+                    continue
                 name = test["name"]
                 if result.get("passed"):
                     passed += 1
@@ -389,6 +494,9 @@ async def run_domain(
     # Summary
     total = passed + failed
     console.print(f"  [dim]{'---' * 20}[/dim]")
+    if stopped:
+        console.print(f"  [bold]{passed} passed, {failed} failed, {len(tests) - total} not run[/bold]")
+        raise RateLimited(stopped[0])
     if failed == 0:
         console.print(f"  [bold green]All {total} tests passed.[/bold green]")
     else:
@@ -422,9 +530,14 @@ async def async_main():
         help="Minimal output (pass/fail only, no explanations)",
     )
     parser.add_argument(
+        "--rich",
+        action="store_true",
+        help="Ask for explanations, traces and timing (11 units per scenario instead of 1)",
+    )
+    parser.add_argument(
         "--no-cache",
         action="store_true",
-        help="Bypass server caches to measure uncached performance",
+        help="Bypass server caches (5 extra units per scenario)",
     )
     parser.add_argument(
         "--concurrency", "-c",
@@ -468,6 +581,7 @@ async def async_main():
                 args.url, domain_dir,
                 quiet=args.quiet,
                 no_cache=args.no_cache,
+                rich=args.rich,
                 concurrency=args.concurrency,
                 sequential=args.sequential,
                 api_key=args.api_key,
@@ -496,6 +610,7 @@ async def async_main():
             bundle_id=args.bundle_id,
             quiet=args.quiet,
             no_cache=args.no_cache,
+            rich=args.rich,
             concurrency=args.concurrency,
             sequential=args.sequential,
             api_key=args.api_key,
@@ -504,7 +619,11 @@ async def async_main():
 
 
 def main():
-    asyncio.run(async_main())
+    try:
+        asyncio.run(async_main())
+    except RateLimited as error:
+        print_rate_limited(error)
+        sys.exit(EXIT_RATE_LIMITED)
 
 
 if __name__ == "__main__":

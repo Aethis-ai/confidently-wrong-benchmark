@@ -41,6 +41,16 @@ import yaml
 from rich.console import Console
 from rich.table import Table
 
+from run_engine_tests import (
+    Pacer,
+    RateLimited,
+    load_canonical_bundle_id,
+    print_rate_limited,
+    request_cost,
+    request_interval,
+    run_test,
+)
+
 console = Console()
 DEFAULT_API_URL = "https://api.aethis.ai"
 DEFAULT_CONCURRENCY = 10
@@ -86,22 +96,21 @@ def load_source(example_dir: Path) -> str:
 
 
 async def discover_bundle(api_url: str, project_name: str, api_key: Optional[str] = None) -> str:
-    headers: dict = {}
-    if api_key:
-        headers["X-API-Key"] = api_key
+    """Find the public ruleset for a project. Returns "" if the catalogue has none."""
+    headers = {"X-API-Key": api_key} if api_key else {}
     async with aiohttp.ClientSession() as session:
         async with session.get(
-            f"{api_url}/api/v1/public/bundles",
+            f"{api_url}/api/v1/public/rulesets",
             headers=headers,
             timeout=aiohttp.ClientTimeout(total=15),
         ) as resp:
             resp.raise_for_status()
-            bundles = await resp.json()
+            rulesets = await resp.json()
     normalized = project_name.replace("-", "_").lower()
-    for b in bundles:
-        section = b["section_id"].replace("-", "_").lower()
+    for ruleset in rulesets:
+        section = ruleset["section_id"].replace("-", "_").lower()
         if normalized in section or section in normalized:
-            return b["bundle_id"]
+            return ruleset["ruleset_id"]
     return ""
 
 
@@ -188,26 +197,20 @@ async def ask_llm(model: str, source_text: str, test: dict, semaphore: asyncio.S
     return await ask_openai(model, prompt, semaphore)
 
 
-async def ask_engine(api_url: str, bundle_id: str, test: dict, api_key: Optional[str] = None) -> str:
-    headers: dict = {}
-    if api_key:
-        headers["X-API-Key"] = api_key
+async def ask_engine_all(api_url: str, ruleset_id: str, tests: list, api_key: Optional[str] = None) -> list[str]:
+    """Decide every scenario, one unit each. Stops at the first HTTP 429."""
+    pacer = Pacer(request_interval(api_url, api_key, request_cost()))
+    stopped: list[str] = []
+    answers = []
     async with aiohttp.ClientSession() as session:
-        for attempt in range(5):
-            async with session.post(
-                f"{api_url}/api/v1/public/decide",
-                json={"bundle_id": bundle_id, "field_values": test["inputs"]},
-                headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
-            ) as resp:
-                if resp.status == 429:
-                    await asyncio.sleep(min(2 ** attempt, 30))
-                    continue
-                if resp.status != 200:
-                    return f"error ({resp.status})"
-                data = await resp.json()
-                return data["decision"]
-    return "error (429 after retries)"
+        for test in tests:
+            result = await run_test(session, api_url, ruleset_id, test, pacer=pacer, stopped=stopped, api_key=api_key)
+            if result.get("not_run"):
+                break
+            answers.append(result.get("decision") or f"error ({result['error'][:40]})")
+    if stopped:
+        print_rate_limited(RateLimited(stopped[0]))
+    return answers + ["not run"] * (len(tests) - len(answers))
 
 
 def _check_keys(models: list[str]) -> Optional[str]:
@@ -338,7 +341,7 @@ async def async_main():
     project_name = args.project or infer_project_name(example_dir)
     tests = load_tests(example_dir)
     source_text = load_source(example_dir)
-    bundle_id = args.bundle_id or await discover_bundle(args.url, project_name, args.api_key)
+    bundle_id = args.bundle_id or load_canonical_bundle_id(example_dir) or await discover_bundle(args.url, project_name, args.api_key)
     n_runs = args.runs
 
     # Header
@@ -366,11 +369,13 @@ async def async_main():
     all_model_results = await asyncio.gather(*model_tasks)
     # all_model_results[i][j] = list of answers for model i, test j
 
-    # Engine results (parallel across tests)
+    # Engine results (one at a time, inside the anonymous limit when there is no key)
     engine_results = []
     if bundle_id:
-        engine_tasks = [ask_engine(args.url, bundle_id, test, args.api_key) for test in tests]
-        engine_results = await asyncio.gather(*engine_tasks)
+        interval = request_interval(args.url, args.api_key, request_cost())
+        if interval:
+            console.print(f"  [dim]Asking the engine: no API key, so one request every {interval:.1f}s...[/dim]")
+        engine_results = await ask_engine_all(args.url, bundle_id, tests, args.api_key)
     else:
         engine_results = ["no bundle"] * len(tests)
 
@@ -387,6 +392,7 @@ async def async_main():
     scores = {m: 0 for m in args.models}
     consistent = {m: 0 for m in args.models}
     engine_correct = 0
+    engine_total = sum(answer not in ("not run", "no bundle") for answer in engine_results)
 
     for j, test in enumerate(tests):
         name = test["name"]
@@ -441,11 +447,11 @@ async def async_main():
 
     engine_row = [
         "[bold]Aethis Engine[/bold]",
-        f"[bold]{engine_correct}/{total}[/bold]",
-        f"[bold green]{100 * engine_correct / total:.0f}%[/bold green]",
+        f"[bold]{engine_correct}/{engine_total}[/bold]",
+        f"[bold green]{100 * engine_correct / engine_total:.0f}%[/bold green]" if engine_total else "not run",
     ]
     if n_runs > 1:
-        engine_row.append("[bold green]100%[/bold green]")
+        engine_row.append("asked once")
     summary.add_row(*engine_row)
 
     console.print(summary)

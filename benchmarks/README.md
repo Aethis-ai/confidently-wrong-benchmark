@@ -24,7 +24,7 @@ export AETHIS_API_KEY=ak_...
 uv run run_engine_tests.py ../dataset/construction-all-risks/ --rich
 ```
 
-The public catalogue has no ruleset for the other three domains (`life-in-the-uk`, `english-language` and `benefits-entitlement`), so running them, or `--all`, stops with "No bundle found" unless your key can see a matching ruleset.
+The public catalogue has no ruleset for the other three domains under `dataset/`, so running them, or `--all`, stops with "No bundle found" unless your key can see a matching ruleset.
 
 Options:
 - `--concurrency N` / `-c N` — max concurrent API requests (default: 5)

@@ -18,6 +18,8 @@ pipeline used to produce the headline LegalBench result in §6.10:
 See [`docs/statistical-summary.md`](docs/statistical-summary.md) for
 the full per-task table.
 
+> **What you can rerun.** The test harness and the recorded results for this section are in this repository. The Aethis rulesets it calls are not public, so a full rerun needs access to them: [request access](https://aethis.ai/developer-access). The crew certification and construction engine checks in the [Quick Start](../README.md#quick-start) use public rulesets and run without an account.
+
 ## Contents
 
 ```

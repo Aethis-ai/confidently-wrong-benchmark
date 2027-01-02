@@ -44,6 +44,8 @@ A pipeline using Claude Sonnet 4.6 to extract facts and Aethis to apply the rule
 
 See [`legalbench/`](legalbench/) for the full harness, all per-task results, the statistical pipeline, and the v3.8 reproducibility / adversarial-extension artefacts.
 
+> **What you can rerun.** The test harness and the recorded results for this section are in this repository. The Aethis rulesets it calls are not public, so a full rerun needs access to them: [request access](https://aethis.ai/developer-access). The crew certification and construction engine checks below use public rulesets and run without an account.
+
 ## Key Findings (v3.8)
 
 1. **The structural advantage of deterministic execution holds across model drift.** Even when specific v3.7 frontier-LLM failure cells close under model updates, the engine remains consistent with the formal fixtures. The §6.4.1 adversarial extension and the multi-prong LegalBench tasks both show current frontier models can still fail on compositional rule evaluation. The architectural argument is independent of any specific empirical snapshot.

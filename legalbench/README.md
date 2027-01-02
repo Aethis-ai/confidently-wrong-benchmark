@@ -85,9 +85,11 @@ legalbench/
 ## Reproduction
 
 ```bash
-# Run a single task's engine + held-out evaluation
-uv run domains/legalbench-hearsay/run.py --eval-split holdout \
-    --output domains/legalbench-hearsay/results/holdout.json
+# Run a single task's engine + held-out evaluation.
+# AETHIS_API_KEY needs access to the rulesets; ANTHROPIC_API_KEY pays for
+# fact extraction. Write outside results/ to keep the recorded results.
+uv run domains/legalbench-cuad-covenant-not-to-sue/run.py --eval-split holdout \
+    --output rerun/cuad-covenant-not-to-sue-holdout.json
 
 # Verify held-out partition reproducibility
 uv run tools/repro_check.py

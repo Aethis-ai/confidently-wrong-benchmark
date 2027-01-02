@@ -22,8 +22,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import requests
 from datasets import load_dataset
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import engine_client  # noqa: E402
 
 
 def _load_bundle_id() -> str:
@@ -63,15 +65,7 @@ def extract_fields(text: str) -> dict[str, Any] | None:
 
 
 def decide(engine_url: str, api_key: str, field_values: dict) -> dict:
-    resp = requests.post(
-        f"{engine_url.rstrip('/')}/api/v1/public/decide",
-        json={"bundle_id": BUNDLE_ID, "field_values": field_values},
-        headers={"X-API-Key": api_key} if api_key else {},
-        timeout=30,
-    )
-    if resp.status_code != 200:
-        return {"error": f"HTTP {resp.status_code}: {resp.text[:200]}"}
-    return resp.json()
+    return engine_client.decide(engine_url, api_key, BUNDLE_ID, field_values)
 
 
 def main() -> int:
@@ -79,8 +73,8 @@ def main() -> int:
     p.add_argument("--task", default="diversity_1", help="LegalBench subtask")
     p.add_argument("--limit", type=int, default=10, help="First N test cases")
     p.add_argument("--split", default="test", choices=["train", "test"])
-    p.add_argument("--engine-url", default="http://127.0.0.1:8080")
-    p.add_argument("--api-key", default="test")
+    p.add_argument("--engine-url", default=engine_client.ENGINE_URL)
+    p.add_argument("--api-key", default=engine_client.API_KEY)
     p.add_argument("--output", type=Path)
     args = p.parse_args()
 

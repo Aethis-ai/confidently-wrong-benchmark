@@ -97,7 +97,7 @@ from prose, symbolic engine for rule application.
 ## Reproducing
 
 ```bash
-# Local aethis-core on :8080, ANTHROPIC_API_KEY in env:
+# AETHIS_API_KEY (with access to the ruleset) and ANTHROPIC_API_KEY in env:
 uv run domains/legalbench-hearsay/run.py --limit 94 \
     --output domains/legalbench-hearsay/results/full_v2.json
 ```

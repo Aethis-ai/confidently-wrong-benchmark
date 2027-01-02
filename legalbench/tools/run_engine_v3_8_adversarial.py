@@ -20,8 +20,10 @@ import sys
 import time
 from pathlib import Path
 
-import requests
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "domains" / "_lib"))
+from engine_client import API_KEY, ENGINE_URL, decide  # noqa: E402
 
 
 def main() -> int:
@@ -29,8 +31,8 @@ def main() -> int:
     p.add_argument("--scenarios-yaml", type=Path, required=True)
     p.add_argument("--bundle-id", required=True,
                    help="e.g. construction-all-risks:20260412-gold")
-    p.add_argument("--api-url", default="http://127.0.0.1:8080")
-    p.add_argument("--api-key", default="test")
+    p.add_argument("--api-url", default=ENGINE_URL)
+    p.add_argument("--api-key", default=API_KEY)
     p.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
 
@@ -39,7 +41,6 @@ def main() -> int:
 
     print(f"Engine verification: {len(tests)} scenarios against bundle "
           f"{a.bundle_id}", file=sys.stderr)
-    headers = {"X-API-Key": a.api_key, "Content-Type": "application/json"}
 
     results = []
     correct = 0
@@ -47,19 +48,14 @@ def main() -> int:
         name = t.get("name", f"scenario_{i}")
         expected = t.get("expect", {}).get("outcome")
         inputs = t.get("inputs", {})
-        body = {"bundle_id": a.bundle_id, "field_values": inputs}
         started = time.time()
         try:
-            r = requests.post(
-                f"{a.api_url.rstrip('/')}/api/v1/public/decide",
-                headers=headers, json=body, timeout=30,
-            )
+            d = decide(a.api_url, a.api_key, a.bundle_id, inputs)
             elapsed = time.time() - started
-            if r.status_code != 200:
+            if "error" in d:
                 outcome = "API_ERROR"
-                detail = f"HTTP {r.status_code}: {r.text[:200]}"
+                detail = d["error"]
             else:
-                d = r.json()
                 outcome = d.get("decision", "?")
                 detail = None
         except Exception as e:

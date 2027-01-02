@@ -19,8 +19,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import requests
 from datasets import load_dataset
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import engine_client  # noqa: E402
 
 
 HERE = Path(__file__).parent
@@ -109,15 +111,7 @@ def extract_fields(text: str, *, model: str, cache_dir: Path) -> tuple[dict[str,
 
 
 def decide(engine_url: str, api_key: str, fv: dict) -> dict:
-    r = requests.post(
-        f"{engine_url.rstrip('/')}/api/v1/public/decide",
-        json={"bundle_id": BUNDLE_ID, "field_values": fv},
-        headers={"X-API-Key": api_key} if api_key else {},
-        timeout=30,
-    )
-    if r.status_code != 200:
-        return {"error": f"HTTP {r.status_code}: {r.text[:200]}"}
-    return r.json()
+    return engine_client.decide(engine_url, api_key, BUNDLE_ID, fv)
 
 
 def _load_split_indices(split_name: str, seed: int) -> list[int]:
@@ -142,8 +136,8 @@ def main() -> int:
     p.add_argument("--split-seed", type=int, default=7,
                    help="Seed used to partition test rows into dev/holdout.")
     p.add_argument("--limit", type=int)
-    p.add_argument("--engine-url", default="http://127.0.0.1:8080")
-    p.add_argument("--api-key", default="test")
+    p.add_argument("--engine-url", default=engine_client.ENGINE_URL)
+    p.add_argument("--api-key", default=engine_client.API_KEY)
     p.add_argument("--extractor-model", default="claude-sonnet-4-6")
     p.add_argument("--cache-dir", type=Path,
                    default=HERE / "results" / "extract_cache")

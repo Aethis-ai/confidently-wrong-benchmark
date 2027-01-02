@@ -8,6 +8,7 @@
 - A ruleset catalogue that does not answer gives a clear message instead of a traceback.
 - `run_llm_comparison.py`: the engine column works again. It was calling a retired endpoint and sending a retired field name.
 - The LegalBench runners work with the current API: they send `ruleset_id` instead of a retired field name, read `AETHIS_API_KEY` and `AETHIS_API_URL` (default `https://api.aethis.ai`) instead of a local address and a placeholder key, and report facts the API refuses as engine errors. Recorded results are unchanged; LegalBench was not rerun.
+- At HTTP 429 the LegalBench runners wait if the limit clears within two minutes, and otherwise stop with exit code 3 and write no output file. Keyless calls are paced. The documented commands write to `rerun/`, not over the recorded results.
 - The READMEs state the anonymous limits, and say that the LegalBench result is for a pipeline using Claude Sonnet 4.6 to extract facts.
 - Removed `results/performance.md`: its speed and cost figures were not supported by a published measurement.
 - Install instructions use uv only.

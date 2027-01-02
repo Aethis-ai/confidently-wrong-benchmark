@@ -18,7 +18,7 @@ Usage:
         uv run domains/_lib/few_shot_baseline.py \\
             --task diversity_2 \\
             --model claude-sonnet-4-6 \\
-            --output domains/legalbench-diversity-2/results/llm_sonnet.json
+            --output rerun/diversity-2-llm-sonnet.json
 """
 from __future__ import annotations
 

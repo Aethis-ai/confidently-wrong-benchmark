@@ -104,9 +104,10 @@ plain-English hints demonstrates that:
 ## Reproducing
 
 ```bash
-ANTHROPIC_API_KEY=... uv run domains/legalbench-jcrew-blocker/run.py \
+# AETHIS_API_KEY needs access to the ruleset.
+AETHIS_API_KEY=... ANTHROPIC_API_KEY=... uv run domains/legalbench-jcrew-blocker/run.py \
   --limit 54 \
-  --output domains/legalbench-jcrew-blocker/results/full_v3.json
+  --output rerun/jcrew-blocker.json
 ```
 
 ## Authoring integrity

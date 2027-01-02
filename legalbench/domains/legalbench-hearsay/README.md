@@ -99,7 +99,7 @@ from prose, symbolic engine for rule application.
 ```bash
 # AETHIS_API_KEY (with access to the ruleset) and ANTHROPIC_API_KEY in env:
 uv run domains/legalbench-hearsay/run.py --limit 94 \
-    --output domains/legalbench-hearsay/results/full_v2.json
+    --output rerun/hearsay.json
 ```
 
 Extractor outputs are cached on disk under

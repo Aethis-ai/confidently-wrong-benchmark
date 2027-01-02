@@ -15,7 +15,7 @@ Usage:
     ANTHROPIC_API_KEY=... \\
         uv run domains/_lib/diversity_llm.py \\
             --task diversity_1 --model claude-sonnet-4-6 \\
-            --output domains/legalbench-diversity-1/results/llm_sonnet.json
+            --output rerun/diversity-1-llm-sonnet.json
 """
 from __future__ import annotations
 

@@ -28,7 +28,7 @@ Usage:
         uv run domains/_lib/zero_shot_baseline.py \\
             --task cuad_covenant_not_to_sue \\
             --model gpt-5.4 \\
-            --output domains/legalbench-cuad-covenant-not-to-sue/results/llm_gpt_5_4_zero_shot.json
+            --output rerun/cuad-covenant-not-to-sue-llm-gpt-zero-shot.json
 """
 from __future__ import annotations
 

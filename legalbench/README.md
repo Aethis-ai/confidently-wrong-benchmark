@@ -85,19 +85,22 @@ legalbench/
 ## Reproduction
 
 ```bash
+# Output goes to rerun/, so the recorded results stay as they are.
+
 # Run a single task's engine + held-out evaluation.
 # AETHIS_API_KEY needs access to the rulesets; ANTHROPIC_API_KEY pays for
-# fact extraction. Write outside results/ to keep the recorded results.
+# fact extraction. At a rate limit the run waits if the limit clears within
+# two minutes; otherwise it stops with exit code 3 and no output file.
 uv run domains/legalbench-cuad-covenant-not-to-sue/run.py --eval-split holdout \
     --output rerun/cuad-covenant-not-to-sue-holdout.json
 
 # Verify held-out partition reproducibility
-uv run tools/repro_check.py
+uv run tools/repro_check.py --output rerun/reproducibility-checks.md
 
-# Combined statistical analysis across all 9 tasks
+# Combined statistical analysis of the recorded results across all 9 tasks
 uv run tools/significance.py \
     --tasks docs/significance_tasks.yaml \
-    --output docs/statistical-summary.md
+    --output rerun/statistical-summary.md
 ```
 
 LLM baselines use the upstream LegalBench `base_prompt.txt` few-shot

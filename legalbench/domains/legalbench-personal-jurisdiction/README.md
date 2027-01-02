@@ -115,17 +115,18 @@ procedure professor would write as study notes.
 ## Reproducing
 
 ```bash
-ANTHROPIC_API_KEY=... uv run domains/legalbench-personal-jurisdiction/run.py \
+# AETHIS_API_KEY needs access to the ruleset.
+AETHIS_API_KEY=... ANTHROPIC_API_KEY=... uv run domains/legalbench-personal-jurisdiction/run.py \
   --limit 50 \
-  --output domains/legalbench-personal-jurisdiction/results/full_v3.json
+  --output rerun/personal-jurisdiction.json
 
 ANTHROPIC_API_KEY=... uv run domains/_lib/few_shot_baseline.py \
   --task personal_jurisdiction --model claude-sonnet-4-6 \
-  --output domains/legalbench-personal-jurisdiction/results/llm_sonnet.json
+  --output rerun/personal-jurisdiction-llm-sonnet.json
 
 ANTHROPIC_API_KEY=... uv run domains/_lib/few_shot_baseline.py \
   --task personal_jurisdiction --model claude-opus-4-7 \
-  --output domains/legalbench-personal-jurisdiction/results/llm_opus.json
+  --output rerun/personal-jurisdiction-llm-opus.json
 ```
 
 ## Bundle

@@ -18,7 +18,7 @@ each task, computes:
 
 Usage:
     uv run tools/significance.py --tasks docs/significance_tasks.yaml \\
-        --output docs/statistical-summary.md
+        --output rerun/statistical-summary.md
 """
 from __future__ import annotations
 

@@ -141,14 +141,14 @@ pre-registration) is publishable; the sample size is not.
 ```bash
 # Engine on dev (where hint iteration may happen):
 uv run domains/legalbench-cuad-covenant-not-to-sue/run.py --eval-split dev \
-  --output domains/legalbench-cuad-covenant-not-to-sue/results/dev_v2.json
+  --output rerun/cuad-covenant-not-to-sue-dev.json
 
 # Engine on holdout (with frozen hints, run ONCE):
 uv run domains/legalbench-cuad-covenant-not-to-sue/run.py --eval-split holdout \
-  --output domains/legalbench-cuad-covenant-not-to-sue/results/holdout.json
+  --output rerun/cuad-covenant-not-to-sue-holdout.json
 
 # LLM baselines (full test set; filter to dev or holdout indices via test_split.py):
 ANTHROPIC_API_KEY=... OPENAI_API_KEY=... uv run domains/_lib/few_shot_baseline.py \
   --task cuad_covenant_not_to_sue --model claude-opus-4-7 \
-  --output domains/legalbench-cuad-covenant-not-to-sue/results/llm_claude_opus_4_7.json
+  --output rerun/cuad-covenant-not-to-sue-llm-opus.json
 ```

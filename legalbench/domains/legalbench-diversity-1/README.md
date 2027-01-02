@@ -85,11 +85,13 @@ v1 + the same for v2).
 ## Reproducing
 
 ```bash
-# From legalbench/, with AETHIS_API_KEY (with access to the rulesets) in env:
+# From legalbench/, with AETHIS_API_KEY (with access to the rulesets) in env.
+# Exit code 3 means a rate limit stopped the run.
 for n in 1 2 3 4 5 6; do
   uv run domains/legalbench-diversity-$n/run.py \
     --limit 300 \
-    --output domains/legalbench-diversity-$n/results/full_v2.json
+    --output rerun/diversity-$n.json
+  [ $? -eq 3 ] && break
 done
 ```
 

@@ -12,7 +12,7 @@ function produces today. Pre-empts the "did the split actually freeze?"
 critique on §6.10.
 
 Run from clean checkout:
-    uv run tools/repro_check.py --output docs/reproducibility-checks.md
+    uv run tools/repro_check.py --output rerun/reproducibility-checks.md
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ import yaml  # noqa: E402
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=Path,
-                   default=REPO / "docs" / "reproducibility-checks.md",
+                   default=REPO / "rerun" / "reproducibility-checks.md",
                    help="Markdown output path.")
     a = p.parse_args()
 

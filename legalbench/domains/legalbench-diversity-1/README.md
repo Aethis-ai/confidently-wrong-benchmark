@@ -85,7 +85,7 @@ v1 + the same for v2).
 ## Reproducing
 
 ```bash
-# From repo root, with local aethis-core running on :8080:
+# From legalbench/, with AETHIS_API_KEY (with access to the rulesets) in env:
 for n in 1 2 3 4 5 6; do
   uv run domains/legalbench-diversity-$n/run.py \
     --limit 300 \

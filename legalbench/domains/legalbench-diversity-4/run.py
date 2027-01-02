@@ -9,8 +9,10 @@ from __future__ import annotations
 import argparse, json, re, sys
 from pathlib import Path
 
-import requests
 from datasets import load_dataset
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import engine_client  # noqa: E402
 
 
 BUNDLE_ID = json.loads((Path(__file__).parent / ".aethis/state.json").read_text())["bundle_id"]
@@ -39,20 +41,15 @@ def extract_fields(text: str):
 
 
 def decide(engine_url, api_key, fv):
-    r = requests.post(f"{engine_url.rstrip('/')}/api/v1/public/decide",
-                      json={"bundle_id": BUNDLE_ID, "field_values": fv},
-                      headers={"X-API-Key": api_key} if api_key else {}, timeout=30)
-    if r.status_code != 200:
-        return {"error": f"HTTP {r.status_code}: {r.text[:200]}"}
-    return r.json()
+    return engine_client.decide(engine_url, api_key, BUNDLE_ID, fv)
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--split", default="test", choices=["train", "test"])
-    p.add_argument("--engine-url", default="http://127.0.0.1:8080")
-    p.add_argument("--api-key", default="test")
+    p.add_argument("--engine-url", default=engine_client.ENGINE_URL)
+    p.add_argument("--api-key", default=engine_client.API_KEY)
     p.add_argument("--output", type=Path)
     a = p.parse_args()
 
